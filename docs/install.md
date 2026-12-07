@@ -32,7 +32,7 @@ await micropip.install(
 )
 ```
 
-Wheels are built for the Pyodide releases that use Python 3.13 and 3.14. Creating a {py:class}`.Generator` takes about 15 seconds there, about one and a half times as long as natively. Pyodide cannot start processes, so comparing settings that need a new {py:class}`.Generator`, as on the {doc}`usage/fsr` page, is not possible there.
+Wheels are built for the Pyodide releases that use Python 3.13 and 3.14. Setting up {py:class}`.EvtGen` takes about 15 seconds there, about one and a half times as long as natively. Pyodide cannot start processes, so comparing settings that need a new {py:class}`.EvtGen` instance, as on the {doc}`usage/fsr` page, is not possible there.
 
 ## Build from source
 

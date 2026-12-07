@@ -26,26 +26,36 @@ Wheels are built for Linux (x86_64, aarch64) and macOS (arm64, x86_64) for Pytho
 
 ## Usage
 
-```python
-from pyevtgen import Generator, final_state_momenta
-
-generator = Generator(seed=42)
-event = generator.decay("B0")
-for particle in event.final_state():
-    print(particle.name, particle.pdg_id, particle.p4)
-```
-
-A `Particle` holds its EvtGen name, PDG ID, lab-frame four-momentum `p4` as (E, px, py, pz) in GeV, production `position` as (ct, x, y, z) in mm, and its `daughters`. Pass `p4=` to `decay()` or `generate()` to boost the parent; by default it decays at rest.
-
-To study a single channel, override the default decay table with a user decay file and stack the events into a NumPy array of shape `(n_events, n_final_state, 4)`:
+The classes and methods have the same names as in the [EvtGen](https://gitlab.cern.ch/evtgen/evtgen) C++ API, so EvtGen's documentation and C++ examples carry over to Python. EvtGen is set up with the decay table, particle table and Pythia8 data that ship with the package:
 
 ```python
-generator = Generator(user_decay_file="D0_Kpipi0.dec", seed=0)
-events = generator.generate("D0", n=10_000)
-momenta = final_state_momenta(events)
+from pyevtgen import *
+
+engine = EvtMTRandomEngine(42)
+gen_list = EvtExternalGenList(False, str(PYTHIA8_XML_DIR), "gamma", True)
+evtgen = EvtGen(
+    [str(DECAY_FILE)], str(PARTICLE_TABLE), engine, None, gen_list.getListOfModels(), 1
+)
 ```
 
-To generate unweighted phase space for arbitrary masses, use `phase_space()`. It needs no `Generator` or decay table, and returns an array of shape `(n_events, n_daughters, 4)`:
+As in C++, a particle is created with `EvtParticleFactory`, decayed with `EvtGen.generateDecay()`, and released with `deleteTree()`:
+
+```python
+evt_id = EvtPDL.getId("B0")
+p4 = EvtVector4R(EvtPDL.getMeanMass(evt_id), 0, 0, 0)
+parent = EvtParticleFactory.particleFactory(evt_id, p4)
+parent.setDiagonalSpinDensity()
+evtgen.generateDecay(parent)
+print(parent.treeStr())
+for i in range(parent.getNDaug()):
+    daughter = parent.getDaug(i)
+    print(daughter.getName(), list(daughter.getP4Lab()))
+parent.deleteTree()
+```
+
+The package mirrors the C++ API rather than adding a layer of its own on top: collecting four-momenta into NumPy arrays or selecting decay channels is left to small functions in your own code, as shown in the [documentation](https://redeboer.github.io/pyevtgen-test). Where Python has protocols for it, they are added next to the C++ methods: `EvtVector4R` supports arithmetic, iteration and indexing, and `EvtId` can be compared and hashed.
+
+The only function that goes beyond the C++ API is `phase_space()`, which loops over `EvtGenKine::PhaseSpace` in C++ for speed. It needs no `EvtGen` instance or decay table, and returns an array of shape `(n_events, n_daughters, 4)`:
 
 ```python
 from pyevtgen import phase_space
@@ -53,35 +63,11 @@ from pyevtgen import phase_space
 momenta = phase_space(3.097, [0.135, 0.14, 0.14], n=10_000, seed=0)
 ```
 
-`Generator` is a convenience layer. The package also exposes the EvtGen C++ classes with the same names and methods, so EvtGen's documentation and C++ examples carry over:
-
-```python
-from pyevtgen import EvtParticleFactory, EvtPDL, EvtVector4R
-
-evt_id = EvtPDL.getId("D*+")
-parent = EvtParticleFactory.particleFactory(
-    evt_id, EvtVector4R(EvtPDL.getMeanMass(evt_id), 0, 0, 0)
-)
-parent.setDiagonalSpinDensity()
-generator.evtgen.generateDecay(parent)
-print(parent.treeStr())
-parent.deleteTree()
-```
-
-This gives access to features like polarized decays through `EvtSpinDensity`, the branching fractions in `EvtDecayTable`, and changing particle properties with `EvtPDL`. As in C++, a particle tree has to be released with `deleteTree()`.
-
-Particle properties from the particle table are available by name or PDG ID:
-
-```python
-generator.properties("J/psi").mass
-generator.properties(443).width
-```
-
-Final-state radiation can be simulated with Vincia's QED shower from Pythia8 by passing `fsr=True`. It applies to decay channels that carry the `FSR` (or legacy `PHOTOS`) flag in the decay file. PHOTOS++, Tauola++ and Sherpa are not included.
+Final-state radiation can be simulated with Vincia's QED shower from Pythia8, by passing `gen_list.getVinciaQEDModel()` as the fourth argument of `EvtGen`. It applies to decay channels that carry the `FSR` (or legacy `PHOTOS`) flag in the decay file. PHOTOS++, Tauola++ and Sherpa are not included.
 
 ### Limitations
 
-EvtGen stores its particle table, decay table and random engine in global state, so a process can create only one `Generator`. Reuse it, or call `read_user_decay_file()` to load additional decay files. EvtGen terminates the process on a malformed decay file, which Python cannot catch as an exception.
+EvtGen stores its particle table, decay table and random engine in global state, so a process can create only one `EvtGen` instance. Reuse it, or call `readUDecay()` to load additional decay files. As in C++, using a particle of a tree that has been released with `deleteTree()` crashes the program. EvtGen also terminates the process on a malformed decay file, which Python cannot catch as an exception.
 
 ## Development
 

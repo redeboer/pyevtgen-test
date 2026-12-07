@@ -29,11 +29,9 @@ from pyevtgen import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pyevtgen import Generator
 
-
-def test_evt_pdl_lookups(generator: Generator):
-    assert generator.evtgen is not None
+def test_evt_pdl_lookups(evtgen: EvtGen):
+    assert evtgen is not None
     d0 = EvtPDL.getId("D0")
     assert EvtPDL.name(d0) == "D0"
     assert EvtPDL.getStdHep(d0) == 421
@@ -47,8 +45,8 @@ def test_evt_pdl_lookups(generator: Generator):
     assert len({d0, EvtId(d0.getId(), d0.getAlias())}) == 1
 
 
-def test_reset_mass(generator: Generator):
-    assert generator.evtgen is not None
+def test_reset_mass(evtgen: EvtGen):
+    assert evtgen is not None
     rho = EvtPDL.getId("rho0")
     nominal = EvtPDL.getMeanMass(rho)
     try:
@@ -69,13 +67,13 @@ def test_evt_vector4r():
     np.testing.assert_allclose(list(boostTo(at_rest, p)), list(p))
 
 
-def test_generate_decay(generator: Generator):
+def test_generate_decay(evtgen: EvtGen):
     evt_id = EvtPDL.getId("D*+")
     p4 = EvtVector4R(EvtPDL.getMeanMass(evt_id), 0.0, 0.0, 0.0)
     parent = EvtParticleFactory.particleFactory(evt_id, p4)
     try:
         parent.setDiagonalSpinDensity()
-        generator.evtgen.generateDecay(parent)
+        evtgen.generateDecay(parent)
         assert parent.treeStr().startswith("D*+ ->")
         assert parent.getNDaug() == 2
         total = parent.getDaug(0).getP4Lab() + parent.getDaug(1).getP4Lab()
@@ -84,8 +82,8 @@ def test_generate_decay(generator: Generator):
         parent.deleteTree()
 
 
-def test_decay_table(generator: Generator):
-    assert generator.evtgen is not None
+def test_decay_table(evtgen: EvtGen):
+    assert evtgen is not None
     table = EvtDecayTable.getInstance()
     d0 = EvtPDL.getId("D0")
     n_modes = table.getNMode(d0.getAlias())
@@ -95,8 +93,8 @@ def test_decay_table(generator: Generator):
     assert all(d.getParentId() == d0 for d in decays)
 
 
-def test_only_one_evtgen(generator: Generator):
-    assert generator.evtgen is not None
+def test_only_one_evtgen(evtgen: EvtGen):
+    assert evtgen is not None
     with pytest.raises(RuntimeError, match="only be initialized once"):
         EvtGen([str(DECAY_FILE)], str(PARTICLE_TABLE))
 
@@ -137,9 +135,14 @@ def jpsi_to_mumu(tmp_path: Path) -> Path:
 )
 def test_polarized_decay(jpsi_to_mumu: Path):
     code = f"""
-        from pyevtgen import EvtParticleFactory, EvtPDL, EvtSpinDensity, EvtVector4R
-        from pyevtgen import Generator
-        generator = Generator(user_decay_file={str(jpsi_to_mumu)!r}, seed=1)
+        from pyevtgen import *
+        engine = EvtMTRandomEngine(1)
+        gen_list = EvtExternalGenList(False, str(PYTHIA8_XML_DIR), "gamma", True)
+        evtgen = EvtGen(
+            [str(DECAY_FILE)], str(PARTICLE_TABLE), engine, None,
+            gen_list.getListOfModels(), 1,
+        )
+        evtgen.readUDecay({str(jpsi_to_mumu)!r})
         jpsi = EvtPDL.getId("J/psi")
         p4 = EvtVector4R(EvtPDL.getMeanMass(jpsi), 0, 0, 0)
         for state in range(3):
@@ -150,7 +153,7 @@ def test_polarized_decay(jpsi_to_mumu: Path):
             for _ in range(5000):
                 parent = EvtParticleFactory.particleFactory(jpsi, p4)
                 parent.setSpinDensityForwardHelicityBasis(rho)
-                generator.evtgen.generateDecay(parent)
+                evtgen.generateDecay(parent)
                 muon = parent.getDaug(0).getP4Lab()
                 total += (muon.get(3) / muon.d3mag()) ** 2
                 parent.deleteTree()

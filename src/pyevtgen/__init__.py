@@ -1,17 +1,14 @@
 """Python bindings for the EvtGen particle decay generator.
 
-The package ships a statically linked build of `EvtGen
-<https://gitlab.cern.ch/evtgen/evtgen>`_ together with its default decay table
-(:data:`DECAY_FILE`) and particle table (:data:`PARTICLE_TABLE`).
+The classes and methods have the same names as in the EvtGen C++ API, so that
+EvtGen's documentation and C++ examples carry over to Python. The package ships a
+statically linked build of `EvtGen <https://gitlab.cern.ch/evtgen/evtgen>`_ together
+with its default decay table (:data:`DECAY_FILE`), particle table
+(:data:`PARTICLE_TABLE`), and the Pythia8 data (:data:`PYTHIA8_XML_DIR`).
 
-A :class:`Generator`, created once with :code:`generator = Generator(seed=42)`,
-generates decay trees:
-
->>> event = generator.decay("D*+")
->>> event.name, event.pdg_id
-('D*+', 413)
->>> all(not p.daughters for p in event.final_state())
-True
+>>> d0 = EvtPDL.getId("D0")
+>>> EvtPDL.getStdHep(d0), EvtPDL.getMeanMass(d0)
+(421, 1.86483)
 """
 
 from pyevtgen._core import (
@@ -37,16 +34,8 @@ from pyevtgen._core import (
     boostTo,
     rotateEuler,
 )
-from pyevtgen._generator import (
-    DECAY_FILE,
-    PARTICLE_TABLE,
-    PYTHIA8_XML_DIR,
-    Generator,
-    Particle,
-    ParticleProperties,
-    final_state_momenta,
-    phase_space,
-)
+from pyevtgen._data import DECAY_FILE, PARTICLE_TABLE, PYTHIA8_XML_DIR
+from pyevtgen._phase_space import phase_space
 
 __all__ = [
     "DECAY_FILE",
@@ -71,11 +60,7 @@ __all__ = [
     "EvtSpinDensity",
     "EvtSpinType",
     "EvtVector4R",
-    "Generator",
-    "Particle",
-    "ParticleProperties",
     "boostTo",
-    "final_state_momenta",
     "phase_space",
     "rotateEuler",
 ]

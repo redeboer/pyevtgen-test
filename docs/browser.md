@@ -3,7 +3,7 @@
 `pyevtgen` also runs in the browser through [Pyodide](https://pyodide.org), which compiles Python to WebAssembly. The notebooks below open in [JupyterLite](https://jupyterlite.readthedocs.io), a Jupyter environment that runs entirely in your browser, so nothing has to be installed. Edit the cells and rerun them to experiment.
 
 :::{note}
-Each notebook first installs `pyevtgen` from the [package index](install.md#pyodide), which takes a few seconds. Creating a {py:class}`.Generator` takes about 15 seconds in the browser, and a notebook can only create one, so restart the kernel to create another.
+Each notebook first installs `pyevtgen` from the [package index](install.md#pyodide), which takes a few seconds. Setting up {py:class}`.EvtGen` takes about 15 seconds in the browser, and a notebook can only create one instance, so restart the kernel to create another.
 :::
 
 ## Generating decays
@@ -17,7 +17,7 @@ Decay trees, the most frequent final states of a $D^0$, and the momentum spectra
 
 ## Phase space
 
-Dalitz plots and invariant masses of uniform phase space for masses that you choose. This notebook needs no {py:class}`.Generator`, so it is ready instantly.
+Dalitz plots and invariant masses of uniform phase space for masses that you choose. This notebook needs no {py:class}`.EvtGen` instance, so it is ready instantly.
 
 ```{jupyterlite} examples/phase-space.ipynb
 :new_tab: True

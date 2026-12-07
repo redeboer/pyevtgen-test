@@ -7,7 +7,8 @@
 // with EvtParticleFactory has to be released with EvtParticle.deleteTree().
 //
 // Only phase_space() goes beyond the C++ API, because looping over events in
-// Python would be too slow for large samples.
+// Python would be too slow for large samples. It leaves the random engine of
+// EvtGen untouched.
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
@@ -23,6 +24,7 @@
 #include <atomic>
 #include <complex>
 #include <list>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -42,6 +44,7 @@
 #include "EvtGenBase/EvtParticleFactory.hh"
 #include "EvtGenBase/EvtRandom.hh"
 #include "EvtGenBase/EvtRandomEngine.hh"
+#include "EvtGenBase/EvtSimpleRandomEngine.hh"
 #include "EvtGenBase/EvtSpinDensity.hh"
 #include "EvtGenBase/EvtSpinType.hh"
 #include "EvtGenBase/EvtVector4R.hh"
@@ -54,6 +57,42 @@ namespace {
 
 // EvtGen keeps its tables in global state and cannot be constructed twice
 std::atomic<bool> g_evtgen_constructed{false};
+
+// EvtRandom offers no getter for its engine, so the bindings track the engine
+// that EvtGen uses, in order to restore it after phase_space()
+thread_local EvtRandomEngine* g_active_engine = nullptr;
+
+void install_engine(EvtRandomEngine* engine) {
+    EvtRandom::setRandomEngine(engine);
+    g_active_engine = engine;
+}
+
+// Same algorithm as EvtMTRandomEngine, whose constructor prints a log message
+class QuietMTRandomEngine : public EvtRandomEngine {
+  public:
+    double random() override { return m_distribution(m_engine); }
+    void setSeed(unsigned long seed) override {
+        m_engine.seed(static_cast<std::mt19937::result_type>(seed));
+        m_seed = seed;
+    }
+    unsigned long lastSeed() const override { return m_seed; }
+
+  private:
+    std::mt19937 m_engine;
+    std::uniform_real_distribution<double> m_distribution{0.0, 1.0};
+    unsigned long m_seed = 0;
+};
+
+class RestoreEngine {
+  public:
+    RestoreEngine() : m_previous(g_active_engine) {}
+    ~RestoreEngine() { EvtRandom::setRandomEngine(m_previous); }
+    RestoreEngine(const RestoreEngine&) = delete;
+    RestoreEngine& operator=(const RestoreEngine&) = delete;
+
+  private:
+    EvtRandomEngine* m_previous;
+};
 
 void claim_evtgen() {
     if (g_evtgen_constructed.exchange(true)) {
@@ -112,9 +151,9 @@ MomentumArray phase_space(double parent_mass, const std::vector<double>& masses,
     nb::capsule owner(data, [](void* p) noexcept { delete[] static_cast<double*>(p); });
     {
         nb::gil_scoped_release release;
-        // EvtRandom stores a thread-local pointer that outlives this function
-        static thread_local EvtMTRandomEngine engine;
+        static thread_local QuietMTRandomEngine engine;
         engine.setSeed(seed);
+        const RestoreEngine restore;
         EvtRandom::setRandomEngine(&engine);
         std::array<double, 30> mass{};
         std::copy(masses.begin(), masses.end(), mass.begin());
@@ -349,7 +388,7 @@ NB_MODULE(_core, m) {
             "setRandomEngine",
             [](nb::object randomEngine) {
                 // EvtRandom keeps a raw pointer, so keep the Python object alive
-                EvtRandom::setRandomEngine(nb::cast<EvtRandomEngine*>(randomEngine));
+                install_engine(nb::cast<EvtRandomEngine*>(randomEngine));
                 nb::module_::import_("pyevtgen._core").attr("_random_engine") =
                     randomEngine;
             },
@@ -394,6 +433,12 @@ NB_MODULE(_core, m) {
                     throw nb::value_error("At least one decay file is required");
                 }
                 claim_evtgen();
+                if (randomEngine == nullptr) {
+                    // The engine that EvtGen falls back to, but tracked here
+                    static thread_local EvtSimpleRandomEngine defaultEngine;
+                    randomEngine = &defaultEngine;
+                }
+                g_active_engine = randomEngine;
                 const std::list<EvtDecayBase*> models = to_list(extraModels);
                 new (self) EvtGen(decayNames, pdtTableName, randomEngine, isrEngine,
                                   &models, mixingType);

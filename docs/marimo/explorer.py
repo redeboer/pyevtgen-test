@@ -265,14 +265,46 @@ def _(AS_SCRIPT, mo, pyevtgen, start):
         not (start.value or AS_SCRIPT), mo.md("*Press the button to start EvtGen.*")
     )
     with mo.status.spinner(title="Initializing EvtGen..."):
-        generator = pyevtgen.Generator(seed=1)
+        _engine = pyevtgen.EvtMTRandomEngine(1)
+        _gen_list = pyevtgen.EvtExternalGenList(
+            convertPythiaCodes=False,
+            pythiaXmlDir=str(pyevtgen.PYTHIA8_XML_DIR),
+            photonType="gamma",
+            useEvtGenRandom=True,
+        )
+        evtgen = pyevtgen.EvtGen(
+            [str(pyevtgen.DECAY_FILE)],
+            str(pyevtgen.PARTICLE_TABLE),
+            _engine,
+            None,
+            _gen_list.getListOfModels(),
+            1,
+        )
+
+    def final_state(particle):
+        """Yield the stable particles at the leaves of a decay tree."""
+        if particle.getNDaug() == 0:
+            yield particle
+        for i in range(particle.getNDaug()):
+            yield from final_state(particle.getDaug(i))
+
+    def decay(name, p4=None):
+        """Decay a particle, by default at rest. Release it with deleteTree()."""
+        evt_id = pyevtgen.EvtPDL.getId(name)
+        if p4 is None:
+            p4 = pyevtgen.EvtVector4R(pyevtgen.EvtPDL.getMeanMass(evt_id), 0, 0, 0)
+        root = pyevtgen.EvtParticleFactory.particleFactory(evt_id, p4)
+        root.setDiagonalSpinDensity()
+        evtgen.generateDecay(root)
+        return root
+
     mo.md("EvtGen is ready.")
-    return (generator,)
+    return decay, evtgen, final_state
 
 
 @app.cell(hide_code=True)
-def _(generator, mo):
-    assert generator
+def _(evtgen, mo):
+    assert evtgen
     parent = mo.ui.dropdown(
         options=[
             "D0",
@@ -305,29 +337,46 @@ def _(generator, mo):
 
 
 @app.cell(hide_code=True)
-def _(generator, lab_momentum, n_decays, np, parent):
-    parent_properties = generator.properties(parent.value)
-    _energy = np.hypot(parent_properties.mass, lab_momentum.value)
-    decays = generator.generate(
-        parent.value, n=n_decays.value, p4=[_energy, 0.0, 0.0, lab_momentum.value]
-    )
-    return decays, parent_properties
+def _(decay, final_state, lab_momentum, n_decays, np, parent, pyevtgen):
+    def _copy_tree(particle):
+        children = [particle.getDaug(i) for i in range(particle.getNDaug())]
+        return particle.getName(), [_copy_tree(child) for child in children]
+
+    _id = pyevtgen.EvtPDL.getId(parent.value)
+    ctau = pyevtgen.EvtPDL.getctau(_id)
+    _energy = np.hypot(pyevtgen.EvtPDL.getMeanMass(_id), lab_momentum.value)
+    _p4 = pyevtgen.EvtVector4R(_energy, 0.0, 0.0, lab_momentum.value)
+    decays = []
+    first_tree = None
+    for _ in range(n_decays.value):
+        _root = decay(parent.value, _p4)
+        if first_tree is None:
+            first_tree = _copy_tree(_root)
+        decays.append({
+            "final_state": [
+                (p.getName(), list(p.getP4Lab())) for p in final_state(_root)
+            ],
+            "vertex": list(_root.getDaug(0).get4Pos()) if _root.getNDaug() else None,
+        })
+        _root.deleteTree()
+    return ctau, decays, first_tree
 
 
 @app.cell(hide_code=True)
-def _(decays, mo):
-    def _mermaid(particle, lines, counter):
+def _(first_tree, mo):
+    def _mermaid(tree, lines, counter):
+        name, children = tree
         node = f"n{counter[0]}"
         counter[0] += 1
-        label = particle.name.replace('"', "'")
+        label = name.replace('"', "'")
         lines.append(f'  {node}["{label}"]')
-        for daughter in particle.daughters:
-            child = _mermaid(daughter, lines, counter)
+        for subtree in children:
+            child = _mermaid(subtree, lines, counter)
             lines.append(f"  {node} --> {child}")
         return node
 
     _lines = ["graph LR"]
-    _mermaid(decays[0], _lines, [0])
+    _mermaid(first_tree, _lines, [0])
     mo.vstack([
         mo.md("**Decay tree of the first event**"),
         mo.mermaid("\n".join(_lines)),
@@ -338,7 +387,9 @@ def _(decays, mo):
 def _(decays, mo):
     from collections import Counter
 
-    _counts = Counter(" ".join(sorted(p.name for p in e.final_state())) for e in decays)
+    _counts = Counter(
+        " ".join(sorted(name for name, _ in e["final_state"])) for e in decays
+    )
     mo.vstack([
         mo.md("**Most frequent final states**"),
         mo.ui.table(
@@ -352,26 +403,24 @@ def _(decays, mo):
 
 
 @app.cell(hide_code=True)
-def _(decays, np, parent_properties, plt):
+def _(ctau, decays, np, plt):
     _fig, (_ax1, _ax2) = plt.subplots(ncols=2, figsize=(9, 3.2))
     _spectra = {}
     for _event in decays:
-        for _particle in _event.final_state():
-            _spectra.setdefault(_particle.name, []).append(
-                np.linalg.norm(_particle.p4[1:])
-            )
+        for _name, _p4 in _event["final_state"]:
+            _spectra.setdefault(_name, []).append(np.linalg.norm(_p4[1:]))
     for _name in sorted(_spectra, key=lambda n: -len(_spectra[n]))[:5]:
         _ax1.hist(_spectra[_name], bins=50, histtype="step", label=_name)
     _ax1.set_xlabel("momentum in the lab [GeV]")
     _ax1.set_yscale("log")
     _ax1.legend(fontsize=7)
-    if parent_properties.ctau > 0 and decays[0].daughters:
-        _vertices = np.array([e.daughters[0].position for e in decays])
+    if ctau > 0 and decays[0]["vertex"] is not None:
+        _vertices = np.array([e["vertex"] for e in decays])
         _length = np.linalg.norm(_vertices[:, 1:], axis=1)
         _ax2.hist(_length, bins=50, histtype="stepfilled", alpha=0.7)
         _ax2.set_xlabel("decay length [mm]")
         _ax2.set_yscale("log")
-        _ax2.set_title(rf"$c\tau$ = {parent_properties.ctau:.3g} mm", fontsize=9)
+        _ax2.set_title(rf"$c\tau$ = {ctau:.3g} mm", fontsize=9)
     else:
         _ax2.axis("off")
     _fig.tight_layout()
@@ -388,8 +437,8 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(generator, mo):
-    assert generator
+def _(evtgen, mo):
+    assert evtgen
     decay_file = mo.ui.code_editor(
         value="Decay D+\n1.0 K- pi+ pi+ D_DALITZ;\nEnddecay\nEnd\n",
         label="User decay file",
@@ -406,12 +455,14 @@ def _(
     AS_SCRIPT,
     apply,
     decay_file,
+    decay,
+    evtgen,
+    final_state,
     forced_parent,
-    generator,
     mass_squared,
     mo,
+    np,
     plt,
-    pyevtgen,
 ):
     from pathlib import Path
     from tempfile import mkdtemp
@@ -422,11 +473,15 @@ def _(
     )
     _path = Path(mkdtemp()) / "user.dec"
     _path.write_text(decay_file.value)
-    generator.read_user_decay_file(_path)
-    _events = generator.generate(forced_parent.value, n=20_000)
-    _states = {tuple(p.name for p in e.final_state()) for e in _events}
+    evtgen.readUDecay(str(_path))
+    _events = []
+    for _ in range(20_000):
+        _root = decay(forced_parent.value)
+        _events.append([(p.getName(), list(p.getP4Lab())) for p in final_state(_root)])
+        _root.deleteTree()
+    _states = {tuple(name for name, _ in event) for event in _events}
     if len(_states) == 1 and len(next(iter(_states))) == 3:
-        _momenta = pyevtgen.final_state_momenta(_events)
+        _momenta = np.array([[p4 for _, p4 in event] for event in _events])
         _names = next(iter(_states))
         _fig, _ax = plt.subplots(figsize=(5, 4.5))
         _ax.hist2d(
