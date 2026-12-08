@@ -23,7 +23,10 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
     "Typing :: Typed",
 ]
-dependencies = ["numpy"]
+dependencies = [
+    "numpy",
+    "typer; sys_platform != 'emscripten'",
+]
 dynamic = ["version"]
 
 [project.urls]
@@ -31,6 +34,12 @@ Changelog = "https://github.com/ComPWA/pyevtgen/releases"
 EvtGen = "https://gitlab.cern.ch/evtgen/evtgen"
 Issues = "https://github.com/ComPWA/pyevtgen/issues"
 Source = "https://github.com/ComPWA/pyevtgen"
+
+[project.scripts]
+pyevtgen = "pyevtgen._cli:main"
+
+[project.optional-dependencies]
+hepmc = ["pyhepmc"]
 
 [dependency-groups]
 dev = [
@@ -50,6 +59,7 @@ doc = [
     "myst-nb",
     "pandas",
     "pydata-sphinx-theme",
+    "pyhepmc",
     "sphinx",
     "sphinx-autobuild",
     "sphinx-codeautolink",
@@ -70,6 +80,7 @@ style = [
     { include-group = "doc" },
 ]
 test = [
+    "pyhepmc; sys_platform != 'emscripten'",
     "pytest>=9",
     "pytest-xdist",
 ]
@@ -170,6 +181,12 @@ task-tags = ["cspell"]
 
 [tool.ruff.lint.per-file-ignores]
 "conftest.py" = ["D", "implicit-namespace-package", "pytest-fixture-autouse"]
+# Typer turns the parameters of a command into command line arguments and options
+"src/pyevtgen/_cli.py" = [
+    "boolean-default-value-positional-argument",
+    "boolean-type-hint-positional-argument",
+    "too-many-positional-arguments",
+]
 "tests/*" = [
     "ANN",
     "D",
