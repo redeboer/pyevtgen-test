@@ -11,7 +11,7 @@
 
 Python bindings for [EvtGen](https://gitlab.cern.ch/evtgen/evtgen), the Monte Carlo generator for particle decays, in particular weak decays of heavy-flavor hadrons.
 
-The wheels are self-contained: EvtGen 3.0.1, HepMC 3.3.1 and Pythia 8.318 are compiled statically into the extension module, and the package ships EvtGen's default decay table (`DECAY.DEC`), its particle table (`evt.pdl`) and the Pythia8 data that the `PYTHIA` decay model needs. No ROOT installation or environment variables are required.
+The wheels are self-contained: EvtGen 3.1.0, HepMC 3.3.1 and Pythia 8.318 are compiled statically into the extension module, and the package ships EvtGen's default decay table (`DECAY.DEC`), its particle table (`evt.pdl`) and the Pythia8 data that the `PYTHIA` decay model needs. No ROOT installation or environment variables are required.
 
 > [!NOTE]
 > This is an unofficial package that is not maintained by the EvtGen authors.

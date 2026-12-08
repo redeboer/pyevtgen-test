@@ -9,7 +9,7 @@ import numpy.typing
 from numpy.typing import NDArray
 
 
-EVTGEN_VERSION: str = 'R03-00-01'
+EVTGEN_VERSION: str = 'R03-01-00'
 
 HEPMC3_VERSION: str = '3.3.1'
 
