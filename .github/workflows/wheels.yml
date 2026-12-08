@@ -1,0 +1,300 @@
+# cspell:ignore CIBW CLICOLOR conftest doctree doctrees graphviz pyhepmc
+name: Wheels
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CIBW_ENVIRONMENT_PASS_LINUX: CLICOLOR_FORCE CMAKE_COLOR_DIAGNOSTICS FORCE_COLOR
+  CLICOLOR_FORCE: "1"
+  CMAKE_COLOR_DIAGNOSTICS: "ON"
+  FORCE_COLOR: "1"
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+    # Each version tag publishes its wheels and documentation
+    tags:
+      - "*.*.*.*"
+    paths:
+      - .github/scripts/**
+      - .github/workflows/wheels.yml
+      - CMakeLists.txt
+      - conftest.py
+      - docs/**
+      - pixi.toml
+      - pyproject.toml
+      - src/**
+      - tests/**
+  pull_request:
+    branches:
+      - main
+      - dev
+    paths:
+      - .github/scripts/**
+      - .github/workflows/wheels.yml
+      - CMakeLists.txt
+      - conftest.py
+      - docs/**
+      - pixi.toml
+      - pyproject.toml
+      - src/**
+      - tests/**
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sdist:
+    name: Build source distribution
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - run: uv build --sdist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+
+  wheels:
+    name: Build ${{ matrix.python }} ${{ matrix.platform || 'native' }} wheel (${{ matrix.runs-on }})
+    env:
+      CIBW_BUILD: ${{ matrix.python }}-*
+      CIBW_PLATFORM: ${{ matrix.platform || 'auto' }}
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - macos-15
+          - macos-15-intel
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+        # cp312 is the stable ABI wheel for Python 3.12 and newer
+        python:
+          - cp311
+          - cp312
+        # Pyodide has no stable ABI, so each Pyodide release needs its own wheel
+        include:
+          - { runs-on: ubuntu-24.04, python: cp313, platform: pyodide }
+          - { runs-on: ubuntu-24.04, python: cp314, platform: pyodide }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-wheels-${{ matrix.runs-on }}-${{ matrix.python }}-${{ matrix.platform || 'native' }}
+          path: wheelhouse/*.whl
+
+  dist:
+    name: Combine distributions
+    needs:
+      - sdist
+      - wheels
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          path: dist
+          pattern: dist-*
+      - run: ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: all-distributions
+          path: dist/*
+
+  test:
+    name: Test wheel (${{ matrix.runs-on }}, Python ${{ matrix.python-version }})
+    needs: dist
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - macos-15
+          - macos-15-intel
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+        python-version:
+          - "3.11"
+          - "3.12"
+          - "3.13"
+          - "3.14"
+          - "3.15"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: all-distributions
+          path: dist
+      - run: uv venv
+      - run: uv pip install --find-links dist --only-binary pyevtgen pyevtgen "pytest>=9"
+      - run: .venv/bin/pytest tests
+
+  docs:
+    name: Build documentation
+    needs: dist
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: all-distributions
+          path: dist
+      - run: uv venv
+      - run: uv pip install --find-links dist --only-binary pyevtgen pyevtgen --group doc
+      # pyhepmc draws HepMC events in the notebooks with the dot command of Graphviz
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends graphviz
+      - run: >-
+          .venv/bin/sphinx-build --fail-on-warning --keep-going
+          --doctree-dir docs/_build/doctrees docs docs/_build/html
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # Pyodide version of jupyterlite-pyodide-kernel, see docs/browser.md
+      - run: npm install --no-save pyodide@314.0.6
+      - run: >-
+          node .github/scripts/test_lite_notebooks.mjs
+          dist/*-cp314-cp314-pyemscripten_*.whl docs/examples/*.ipynb
+      # The browser test installs the new wheels from an index next to the app
+      - run: uv run --no-project .github/scripts/update_site.py local-index dist docs/_build/html
+      - run: PATH=".venv/bin:$PATH" .github/scripts/export_marimo.sh docs/_build/html
+      - run: uvx --from playwright==1.55.0 playwright install --with-deps chromium
+      - name: Test the marimo apps in a browser
+        run: |
+          wheel=$(ls dist/*-cp314-cp314-pyemscripten_*.whl)
+          version=$(basename "$wheel" | cut -d- -f2)
+          uv run --no-project .github/scripts/test_marimo_app.py docs/_build/html "$version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-html
+          path: docs/_build/html
+          include-hidden-files: true
+
+  release:
+    name: Attach distributions and documentation to the GitHub release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs:
+      - dist
+      - docs
+      - test
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: all-distributions
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-html
+          path: docs-html
+      # The pages job builds the site from the documentation of all releases
+      - run: cd docs-html && zip --quiet --recurse-paths "../dist/pyevtgen-${GITHUB_REF_NAME}-docs.zip" .
+      # A release created with GITHUB_TOKEN does not trigger the PyPI job
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "pyevtgen $TAG" --verify-tag \
+              --notes "Wheels, source distribution and documentation of pyevtgen $TAG."
+          fi
+
+  pages:
+    name: Publish documentation and package index to GitHub Pages
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    needs: release
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # The site is rebuilt from the assets of all releases on every deployment
+      - name: Download the documentation and Pyodide wheels of all releases
+        env:
+          # The colors that the workflow forces for build logs would end up in the JSON
+          CLICOLOR_FORCE: 0
+          GH_TOKEN: ${{ github.token }}
+          NO_COLOR: 1
+        run: |
+          for tag in $(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName'); do
+            mkdir -p "releases/$tag"
+            gh release view "$tag" --json assets > "releases/$tag/assets.json"
+            gh release download "$tag" --dir "releases/$tag" \
+              --pattern '*-pyemscripten_*.whl' --pattern '*-docs.zip'
+          done
+      - run: >-
+          uv run --no-project .github/scripts/update_site.py build releases site
+          --site-url https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      # A rerun of this job would otherwise find the artifact of the earlier attempt
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+  pypi:
+    name: Publish to PyPI
+    if: github.event_name == 'release'
+    environment:
+      name: PyPI
+      url: https://pypi.org/p/pyevtgen
+    needs:
+      - dist
+      - test
+    permissions:
+      id-token: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          path: dist
+          pattern: dist-*
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

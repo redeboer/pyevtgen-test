@@ -1,0 +1,43 @@
+name: EvtGen update
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check for a new EvtGen release
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - id: check
+        run: uv run --no-project .github/scripts/check_evtgen.py report.md
+      - run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+      # Pull requests opened with GITHUB_TOKEN do not trigger CI, so a token of a
+      # GitHub App or a personal access token is needed for the builds to run
+      - name: Open a pull request
+        if: steps.check.outputs.update == 'true'
+        env:
+          BRANCH: evtgen-${{ steps.check.outputs.version }}
+          GH_TOKEN: ${{ secrets.EVTGEN_UPDATE_TOKEN || github.token }}
+          TITLE: "BEHAVIOR: upgrade to EvtGen ${{ steps.check.outputs.version }}"
+        run: |
+          if [ -n "$(gh pr list --head "$BRANCH" --state all --json number --jq '.[]')" ]; then
+            echo "A pull request for $BRANCH already exists." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git commit --all --message "$TITLE"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" "$BRANCH"
+          gh pr create --head "$BRANCH" --title "$TITLE" --body-file report.md
