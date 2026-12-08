@@ -22,7 +22,7 @@ set(PYEVTGEN_HEPMC3_VERSION 3.3.1)
 # setRndmEnginePtr()
 set(PYEVTGEN_PYTHIA8_SERIES pythia82)
 set(PYEVTGEN_PYTHIA8_VERSION 8245)
-set(PYEVTGEN_EVTGEN_TAG R02-00-00)
+set(PYEVTGEN_EVTGEN_TAG R02-00-01)
 FetchContent_Declare(
   hepmc3
   URL https://hepmc.web.cern.ch/hepmc/releases/HepMC3-${PYEVTGEN_HEPMC3_VERSION}.tar.gz
@@ -40,7 +40,7 @@ FetchContent_Declare(
 FetchContent_Declare(
   evtgen
   URL https://gitlab.cern.ch/evtgen/evtgen/-/archive/${PYEVTGEN_EVTGEN_TAG}/evtgen-${PYEVTGEN_EVTGEN_TAG}.tar.gz
-  URL_HASH SHA256=8c742e8eb8b5f0694d43052e8f2fe51cd19dbdb2477508ffd069dc874dc8341b
+  URL_HASH SHA256=0ae5d4f619af4d715d2c6313c5b423def4a9bd35be000a7cb2fe6bb635cf91c6
   SOURCE_SUBDIR do-not-add
   DOWNLOAD_EXTRACT_TIMESTAMP ON
 )
