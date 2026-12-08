@@ -9,11 +9,11 @@ import numpy.typing
 from numpy.typing import NDArray
 
 
-EVTGEN_VERSION: str = 'R02-01-00'
+EVTGEN_VERSION: str = 'R02-01-01'
 
 HEPMC3_VERSION: str = '3.3.1'
 
-PYTHIA8_VERSION: str = '8245'
+PYTHIA8_VERSION: str = '8309'
 
 class EvtId:
     """

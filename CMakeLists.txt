@@ -20,9 +20,9 @@ set(PYEVTGEN_HEPMC3_VERSION 3.3.1)
 # EvtGen releases before R02-01-01 need Pythia 8.2, those before R02-02-01 need a
 # Pythia 8.3 release before 8.310, which changed the interface of
 # setRndmEnginePtr()
-set(PYEVTGEN_PYTHIA8_SERIES pythia82)
-set(PYEVTGEN_PYTHIA8_VERSION 8245)
-set(PYEVTGEN_EVTGEN_TAG R02-01-00)
+set(PYEVTGEN_PYTHIA8_SERIES pythia83)
+set(PYEVTGEN_PYTHIA8_VERSION 8309)
+set(PYEVTGEN_EVTGEN_TAG R02-01-01)
 FetchContent_Declare(
   hepmc3
   URL https://hepmc.web.cern.ch/hepmc/releases/HepMC3-${PYEVTGEN_HEPMC3_VERSION}.tar.gz
@@ -33,14 +33,14 @@ FetchContent_Declare(
 FetchContent_Declare(
   pythia8
   URL https://pythia.org/releases/${PYEVTGEN_PYTHIA8_SERIES}/pythia${PYEVTGEN_PYTHIA8_VERSION}.tgz
-  URL_HASH SHA256=c2c170df9e1725f0f6a1827661ee0879343f0320eb75bdf5c6f565f340b365ba
+  URL_HASH SHA256=5bdafd9f2c4a1c47fd8a4e82fb9f0d8fcfba4de1003b8e14be4e0347436d6c33
   SOURCE_SUBDIR do-not-add
   DOWNLOAD_EXTRACT_TIMESTAMP ON
 )
 FetchContent_Declare(
   evtgen
   URL https://gitlab.cern.ch/evtgen/evtgen/-/archive/${PYEVTGEN_EVTGEN_TAG}/evtgen-${PYEVTGEN_EVTGEN_TAG}.tar.gz
-  URL_HASH SHA256=703059187a917082a1ad59c92265b0490b6a530b62189f530e627b615a61dea3
+  URL_HASH SHA256=f124e3ff68c38a4e89a56e06cb128ff0541b219167aad96b44d8fe3a1c675dca
   SOURCE_SUBDIR do-not-add
   DOWNLOAD_EXTRACT_TIMESTAMP ON
 )
