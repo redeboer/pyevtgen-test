@@ -9,7 +9,7 @@ import numpy.typing
 from numpy.typing import NDArray
 
 
-EVTGEN_VERSION: str = 'R02-00-01'
+EVTGEN_VERSION: str = 'R02-01-00'
 
 HEPMC3_VERSION: str = '3.3.1'
 
@@ -855,8 +855,6 @@ class EvtPDL:
 
     def read(self, fname: str) -> None: ...
 
-    def readPDT(self, fname: str) -> None: ...
-
     @staticmethod
     def getId(name: str) -> EvtId:
         """Look up a particle by name. Returns EvtId(-1, -1) if it is unknown."""
@@ -1310,6 +1308,12 @@ class EvtGenKine:
     def PhaseSpacePole(M: float, m1: float, m2: float, m3: float, a: float) -> tuple[float, list[EvtVector4R]]:
         """
         Generate one three-body decay with a pole in the invariant mass of the first two daughters. Returns the weight and the daughter four-momenta.
+        """
+
+    @staticmethod
+    def ThreeBodyKine(m12Sq: float, m23Sq: float, p: EvtParticle) -> None:
+        """
+        Set the momenta of the three daughters of p from two squared invariant masses.
         """
 
 class EvtAbsRadCorr:

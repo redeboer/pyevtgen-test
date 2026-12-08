@@ -136,6 +136,22 @@ def test_decaying_again_detaches_referenced_daughters(evtgen: EvtGen):
     assert daughter.getName() == name
 
 
+def test_three_body_kine(evtgen: EvtGen):
+    assert evtgen is not None
+    d_plus = EvtPDL.getId("D+")
+    parent = EvtParticleFactory.particleFactory(
+        d_plus, EvtVector4R(EvtPDL.getMeanMass(d_plus), 0.0, 0.0, 0.0)
+    )
+    daughters = [EvtPDL.getId(name) for name in ["K-", "pi+", "pi+"]]
+    parent.makeDaughters(daughters)
+    for i, daughter in enumerate(daughters):
+        parent.getDaug(i).setMass(EvtPDL.getMeanMass(daughter))
+    EvtGenKine.ThreeBodyKine(1.0, 0.5, parent)
+    p4 = [parent.getDaug(i).getP4() for i in range(3)]
+    assert (p4[0] + p4[1]).mass2() == pytest.approx(1.0)
+    assert (p4[1] + p4[2]).mass2() == pytest.approx(0.5)
+
+
 def test_decay_table(evtgen: EvtGen):
     assert evtgen is not None
     table = EvtDecayTable.getInstance()

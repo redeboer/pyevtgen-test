@@ -357,7 +357,6 @@ NB_MODULE(_core, m) {
             "read",
             [](EvtPDL& self, const std::string& fname) { self.read(fname.c_str()); },
             "fname"_a)
-        .def("readPDT", &EvtPDL::readPDT, "fname"_a)
         .def_static("getId", &EvtPDL::getId, "name"_a,
                     "Look up a particle by name. Returns EvtId(-1, -1) if it is unknown.")
         .def_static("name", &EvtPDL::name, "i"_a)
@@ -752,7 +751,11 @@ NB_MODULE(_core, m) {
             },
             "M"_a, "m1"_a, "m2"_a, "m3"_a, "a"_a,
             "Generate one three-body decay with a pole in the invariant mass of the "
-            "first two daughters. Returns the weight and the daughter four-momenta.");
+            "first two daughters. Returns the weight and the daughter four-momenta.")
+        .def_static("ThreeBodyKine", &EvtGenKine::ThreeBodyKine, "m12Sq"_a, "m23Sq"_a,
+                    "p"_a,
+                    "Set the momenta of the three daughters of p from two squared "
+                    "invariant masses.");
 
     nb::class_<EvtAbsRadCorr>(m, "EvtAbsRadCorr", "Engine for final-state radiation.");
 
