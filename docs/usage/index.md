@@ -4,7 +4,7 @@ The guides are Jupyter notebooks that are executed whenever the documentation is
 
 The second group is about samples and their output. {doc}`phase-space` generates phase space without a decay table, {doc}`arrays` shows the array versions of the EvtGen classes, {doc}`batch` generates whole samples in C++, and {doc}`hepmc` writes them to HepMC files, also from the command line.
 
-The last group goes deeper into EvtGen: its decay tables and polarized decays, the vectors, tensors and spinors that decay models use to compute amplitudes, and decays with more than three bodies.
+The last group goes deeper into EvtGen: its decay tables and polarized decays, the vectors, tensors and spinors that decay models use to compute amplitudes, final-state radiation, and decays with more than three bodies.
 
 ```{toctree}
 ---
@@ -35,5 +35,6 @@ maxdepth: 1
 ---
 evtgen-api
 amplitudes
+fsr
 four-body
 ```

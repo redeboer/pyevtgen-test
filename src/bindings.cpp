@@ -81,14 +81,16 @@ void install_engine(EvtRandomEngine* engine) {
 class QuietMTRandomEngine : public EvtRandomEngine {
   public:
     double random() override { return m_distribution(m_engine); }
-    void setSeed(unsigned long seed) {
+    void setSeed(unsigned long seed) override {
         m_engine.seed(static_cast<std::mt19937::result_type>(seed));
-        m_distribution.reset();
+        m_seed = seed;
     }
+    unsigned long lastSeed() const override { return m_seed; }
 
   private:
     std::mt19937 m_engine;
     std::uniform_real_distribution<double> m_distribution{0.0, 1.0};
+    unsigned long m_seed = 0;
 };
 
 class RestoreEngine {
@@ -352,11 +354,7 @@ NB_MODULE(_core, m) {
     add_getter("chargeConj", &EvtPDL::chargeConj, "int64");
     add_getter("chg3", &EvtPDL::chg3, "int64");
     add_getter("getSpinType", &EvtPDL::getSpinType, "int64");
-    pdl.def(nb::init<>())
-        .def(
-            "read",
-            [](EvtPDL& self, const std::string& fname) { self.read(fname.c_str()); },
-            "fname"_a)
+    pdl.def_static("read", &EvtPDL::read, "fname"_a)
         .def_static("getId", &EvtPDL::getId, "name"_a,
                     "Look up a particle by name. Returns EvtId(-1, -1) if it is unknown.")
         .def_static("name", &EvtPDL::name, "i"_a)
@@ -525,6 +523,15 @@ NB_MODULE(_core, m) {
         .def("generateMassTree", &EvtParticle::generateMassTree)
         .def("compMassProb", &EvtParticle::compMassProb)
         .def("setDecayProb", &EvtParticle::setDecayProb, "p"_a)
+        .def("getDecayWeight", &EvtParticle::getDecayWeight, "tableIndex"_a = 0,
+             "Weight of the selected decay channel in the decay table tableIndex.")
+        .def("setDecayWeight", &EvtParticle::setDecayWeight, "decayWeight"_a,
+             "tableIndex"_a = 0)
+        .def("getDecayChainWeight",
+             nb::overload_cast<const std::size_t>(&EvtParticle::getDecayChainWeight,
+                                                  nb::const_),
+             "tableIndex"_a,
+             "Product of the decay weights of this particle and its descendants.")
         .def(
             "decayProb",
             [](EvtParticle& self) -> std::optional<double> {
@@ -630,8 +637,8 @@ NB_MODULE(_core, m) {
         .def("getStoredArg", &EvtDecayBase::getStoredArg, "j"_a)
         .def("getNStoredArg", &EvtDecayBase::getNStoredArg)
         .def("getDSum", &EvtDecayBase::getDSum)
-        .def("getPHOTOS", &EvtDecayBase::getPHOTOS)
-        .def("setPHOTOS", &EvtDecayBase::setPHOTOS)
+        .def("getFSR", &EvtDecayBase::getFSR)
+        .def("setFSR", &EvtDecayBase::setFSR)
         .def("getProbMax", &EvtDecayBase::getProbMax, "prob"_a)
         .def("resetProbMax", &EvtDecayBase::resetProbMax, "prob"_a)
         .def("setProbMax", &EvtDecayBase::setProbMax, "prbmx"_a)
@@ -664,60 +671,76 @@ NB_MODULE(_core, m) {
         .def_static("findMaxMass", &EvtDecayBase::findMaxMass, "p"_a)
         .def_static("findMass", &EvtDecayBase::findMass, "p"_a);
 
-    nb::class_<EvtDecayTable>(m, "EvtDecayTable", "Decay table that EvtGen has read.")
+    nb::class_<EvtDecayTable>(m, "EvtDecayTable", "Decay tables that EvtGen has read.")
         .def_static("getInstance", &EvtDecayTable::getInstance, nb::rv_policy::reference)
-        .def("getNMode", &EvtDecayTable::getNMode, "ipar"_a,
+        .def("getNDecayTables", &EvtDecayTable::getNDecayTables)
+        .def("getNMode", &EvtDecayTable::getNMode, "ipar"_a, "tableIndex"_a = 0,
              "Number of decay channels of the particle with alias index ipar.")
         .def("getDecay", &EvtDecayTable::getDecay, "ipar"_a, "imode"_a,
-             nb::rv_policy::reference)
-        .def("getDecayFunc", &EvtDecayTable::getDecayFunc, "p"_a,
-             nb::rv_policy::reference,
+             "tableIndex"_a = 0, nb::rv_policy::reference)
+        .def("getDecayFunc", &EvtDecayTable::getDecayFunc, "particle"_a,
+             "tableIndex"_a = 0, nb::rv_policy::reference,
              "Choose a decay channel for the particle and return its model.")
         .def("findDecayModel",
-             nb::overload_cast<EvtId, int>(&EvtDecayTable::findDecayModel), "id"_a,
-             "modeInt"_a, nb::rv_policy::reference)
+             nb::overload_cast<const EvtId, const std::size_t, const std::size_t>(
+                 &EvtDecayTable::findDecayModel),
+             "id"_a, "modeInt"_a, "tableIndex"_a = 0, nb::rv_policy::reference)
         .def("findDecayModel",
-             nb::overload_cast<int, int>(&EvtDecayTable::findDecayModel), "aliasInt"_a,
-             "modeInt"_a, nb::rv_policy::reference)
+             nb::overload_cast<const std::size_t, const std::size_t, const std::size_t>(
+                 &EvtDecayTable::findDecayModel),
+             "aliasInt"_a, "modeInt"_a, "tableIndex"_a = 0, nb::rv_policy::reference)
         .def(
             "findChannel",
-            [](EvtDecayTable& self, EvtId parent, const std::string& model,
-               std::vector<EvtId> daugs, std::vector<std::string> args) {
-                return self.findChannel(parent, model, static_cast<int>(daugs.size()),
-                                        daugs.data(), static_cast<int>(args.size()),
-                                        args.data());
+            [](const EvtDecayTable& self, EvtId parent, const std::string& model,
+               const std::vector<EvtId>& daugs, const std::vector<std::string>& args,
+               std::size_t tableIndex) {
+                return self.findChannel(parent, model, daugs.size(), daugs.data(),
+                                        args.size(), args.data(), tableIndex);
             },
-            "parent"_a, "model"_a, "daugs"_a, "args"_a)
+            "parent"_a, "model"_a, "daugs"_a, "args"_a, "tableIndex"_a = 0)
         .def(
             "inChannelList",
-            [](EvtDecayTable& self, EvtId parent, std::vector<EvtId> daugs) {
-                return self.inChannelList(parent, static_cast<int>(daugs.size()),
-                                          daugs.data());
+            [](const EvtDecayTable& self, EvtId parent, const std::vector<EvtId>& daugs,
+               std::size_t tableIndex) {
+                return self.inChannelList(parent, daugs.size(), daugs.data(), tableIndex);
             },
-            "parent"_a, "daugs"_a)
-        .def("getNModes", nb::overload_cast<EvtId>(&EvtDecayTable::getNModes), "id"_a)
-        .def("getNModes", nb::overload_cast<int>(&EvtDecayTable::getNModes), "aliasInt"_a)
-        .def("hasPythia", nb::overload_cast<EvtId>(&EvtDecayTable::hasPythia), "id"_a)
-        .def("hasPythia", nb::overload_cast<int>(&EvtDecayTable::hasPythia), "aliasInt"_a)
+            "parent"_a, "daugs"_a, "tableIndex"_a = 0)
+        .def("getNModes",
+             nb::overload_cast<const EvtId, const std::size_t>(&EvtDecayTable::getNModes,
+                                                               nb::const_),
+             "id"_a, "tableIndex"_a = 0)
+        .def("getNModes",
+             nb::overload_cast<const std::size_t, const std::size_t>(
+                 &EvtDecayTable::getNModes, nb::const_),
+             "aliasInt"_a, "tableIndex"_a = 0)
+        .def("hasPythia",
+             nb::overload_cast<const EvtId, const std::size_t>(&EvtDecayTable::hasPythia,
+                                                               nb::const_),
+             "id"_a, "tableIndex"_a = 0)
+        .def("hasPythia",
+             nb::overload_cast<const std::size_t, const std::size_t>(
+                 &EvtDecayTable::hasPythia, nb::const_),
+             "aliasInt"_a, "tableIndex"_a = 0)
         .def("readDecayFile", &EvtDecayTable::readDecayFile, "dec_name"_a,
-             "verbose"_a = true)
+             "verbose"_a = true, "tableIndex"_a = 0)
         .def("readXMLDecayFile", &EvtDecayTable::readXMLDecayFile, "dec_name"_a,
-             "verbose"_a = true)
+             "verbose"_a = true, "tableIndex"_a = 0)
+        .def("readDecayFileArray", &EvtDecayTable::readDecayFileArray, "dec_names"_a,
+             "verbose"_a = true, "Read one decay table from each file.")
+        .def("readXMLDecayFileArray", &EvtDecayTable::readXMLDecayFileArray,
+             "dec_names"_a, "verbose"_a = true)
         .def("checkParticle", &EvtDecayTable::checkParticle, "particle"_a)
-        .def("printSummary", &EvtDecayTable::printSummary)
+        .def("printSummary", &EvtDecayTable::printSummary, "tableIndex"_a = 0)
         .def("stringToBoolean", &EvtDecayTable::stringToBoolean, "valStr"_a)
-        .def(
-            "splitString",
-            [](EvtDecayTable& self, std::string theString, std::string splitter) {
-                return self.splitString(theString, splitter);
-            },
-            "theString"_a, "splitter"_a);
+        .def("splitString", &EvtDecayTable::splitString, "theString"_a, "splitter"_a);
 
     nb::class_<EvtRandomEngine>(m, "EvtRandomEngine")
-        .def("random", &EvtRandomEngine::random);
+        .def("random", &EvtRandomEngine::random)
+        .def("setSeed", &EvtRandomEngine::setSeed, "seed"_a)
+        .def("lastSeed", &EvtRandomEngine::lastSeed);
     nb::class_<EvtMTRandomEngine, EvtRandomEngine>(m, "EvtMTRandomEngine",
                                                    "Mersenne Twister random engine.")
-        .def(nb::init<unsigned int>(), "seed"_a = 1430957218);
+        .def(nb::init<unsigned long>(), "seed"_a = 1430957218);
 
     nb::class_<EvtRandom>(m, "EvtRandom")
         .def_static(
@@ -734,7 +757,9 @@ NB_MODULE(_core, m) {
         .def_static("Flat", nb::overload_cast<double>(&EvtRandom::Flat), "max"_a)
         .def_static("Flat", nb::overload_cast<double, double>(&EvtRandom::Flat), "min"_a,
                     "max"_a)
-        .def_static("Gaussian", &EvtRandom::Gaussian);
+        .def_static("Gaussian", &EvtRandom::Gaussian)
+        .def_static("setSeed", &EvtRandom::setSeed, "seed"_a)
+        .def_static("lastSeed", &EvtRandom::lastSeed);
 
     nb::class_<EvtGenKine>(m, "EvtGenKine")
         .def_static("PhaseSpace", &phase_space_kine, "mass"_a, "mp"_a,
@@ -770,16 +795,21 @@ NB_MODULE(_core, m) {
                 const std::list<EvtDecayBase*> models = self.getListOfModels();
                 return std::vector<EvtDecayBase*>(models.begin(), models.end());
             },
-            nb::rv_policy::reference);
+            nb::rv_policy::reference)
+        .def("getVinciaQEDModel", &EvtExternalGenList::getVinciaQEDModel,
+             "infraredCutOff"_a = 1.0e-7, nb::rv_policy::reference);
 
     nb::class_<EvtGen>(m, "EvtGen",
                        "The EvtGen generator. Only one instance can exist per process.")
         .def(
             "__init__",
-            [](EvtGen* self, const std::string& decayName,
+            [](EvtGen* self, const std::vector<std::string>& decayNames,
                const std::string& pdtTableName, EvtRandomEngine* randomEngine,
                EvtAbsRadCorr* isrEngine, const std::vector<EvtDecayBase*>& extraModels,
                int mixingType) {
+                if (decayNames.empty()) {
+                    throw nb::value_error("At least one decay file is required");
+                }
                 claim_evtgen();
                 if (randomEngine == nullptr) {
                     // The engine that EvtGen falls back to, but tracked here
@@ -788,18 +818,13 @@ NB_MODULE(_core, m) {
                 }
                 g_active_engine = randomEngine;
                 const std::list<EvtDecayBase*> models = to_list(extraModels);
-                new (self) EvtGen(decayName.c_str(), pdtTableName.c_str(), randomEngine,
-                                  isrEngine, &models, mixingType);
+                new (self) EvtGen(decayNames, pdtTableName, randomEngine, isrEngine,
+                                  &models, mixingType);
             },
-            "decayName"_a, "pdtTableName"_a, "randomEngine"_a = nb::none(),
+            "decayNames"_a, "pdtTableName"_a, "randomEngine"_a = nb::none(),
             "isrEngine"_a = nb::none(), "extraModels"_a = std::vector<EvtDecayBase*>{},
             "mixingType"_a = 1, nb::keep_alive<1, 4>(), nb::keep_alive<1, 5>())
-        .def(
-            "readUDecay",
-            [](EvtGen& self, const std::string& udecay_name, bool useXml) {
-                self.readUDecay(udecay_name.c_str(), useXml);
-            },
-            "udecay_name"_a, "useXml"_a = false)
+        .def("readUDecay", &EvtGen::readUDecay, "udecay_name"_a, "useXml"_a = false)
         .def(
             "generateDecay",
             [](EvtGen& self, EvtParticle* p) {

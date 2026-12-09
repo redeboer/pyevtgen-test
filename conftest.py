@@ -28,7 +28,7 @@ def evtgen(random_engine: EvtMTRandomEngine) -> EvtGen:
         useEvtGenRandom=True,
     )
     return EvtGen(
-        str(DECAY_FILE),
+        [str(DECAY_FILE)],
         str(PARTICLE_TABLE),
         random_engine,
         None,

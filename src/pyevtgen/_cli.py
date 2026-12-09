@@ -100,6 +100,12 @@ def generate(
         tuple[float, float, float],
         typer.Option(metavar="PX PY PZ", help="Momentum of the parent in GeV."),
     ] = (0.0, 0.0, 0.0),
+    fsr: Annotated[
+        bool,
+        typer.Option(
+            help="Simulate final-state radiation with the QED shower of Vincia."
+        ),
+    ] = False,
     seed: Seed = None,
     verbose: Verbose = False,
 ) -> None:
@@ -112,7 +118,7 @@ def generate(
     elif output is not None and output.suffix != ".npz":
         _exit(f"Unsupported output file {output}, use .hepmc3, .hepmc or .npz")
     with _logging(verbose):
-        evtgen = _evtgen(_seed(seed))
+        evtgen = _evtgen(_seed(seed), fsr=fsr)
         for path in decay_file or []:
             evtgen.readUDecay(str(path))
         evt_id = EvtPDL.getId(particle)
@@ -184,7 +190,7 @@ def _seed(seed: int | None) -> int:
     return secrets.randbits(32) if seed is None else seed
 
 
-def _evtgen(seed: int) -> EvtGen:
+def _evtgen(seed: int, *, fsr: bool = False) -> EvtGen:
     from pyevtgen import (  # ruff: ignore[import-outside-top-level]
         DECAY_FILE,
         PARTICLE_TABLE,
@@ -201,10 +207,10 @@ def _evtgen(seed: int) -> EvtGen:
         useEvtGenRandom=True,
     )
     return EvtGen(
-        str(DECAY_FILE),
+        [str(DECAY_FILE)],
         str(PARTICLE_TABLE),
         EvtMTRandomEngine(seed),
-        None,
+        gen_list.getVinciaQEDModel() if fsr else None,
         gen_list.getListOfModels(),
         1,
     )

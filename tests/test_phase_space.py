@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from pyevtgen import EvtMTRandomEngine, EvtRandom, phase_space
+from pyevtgen import EvtRandom, phase_space
 
 if TYPE_CHECKING:
-    from pyevtgen import EvtGen
+    from pyevtgen import EvtGen, EvtMTRandomEngine
 
 
 def _invariant_mass_squared(momenta: np.ndarray) -> np.ndarray:
@@ -98,15 +98,12 @@ def test_phase_space_keeps_the_random_engine_of_evtgen(
     assert evtgen is not None
 
     def draw(seed: int, *, with_phase_space: bool) -> list[float]:
-        EvtRandom.setRandomEngine(EvtMTRandomEngine(seed))
+        random_engine.setSeed(seed)
         if with_phase_space:
             phase_space(3.0, [0.1, 0.2, 0.3], n=10, seed=123)
         return [EvtRandom.Flat() for _ in range(5)]
 
-    try:
-        assert draw(7, with_phase_space=False) == draw(7, with_phase_space=True)
-    finally:
-        EvtRandom.setRandomEngine(random_engine)
+    assert draw(7, with_phase_space=False) == draw(7, with_phase_space=True)
 
 
 @pytest.mark.parametrize(

@@ -101,7 +101,7 @@ def _(pyevtgen):
         useEvtGenRandom=True,
     )
     evtgen = EvtGen(
-        str(DECAY_FILE),
+        [str(DECAY_FILE)],
         str(PARTICLE_TABLE),
         EvtMTRandomEngine(42),
         None,

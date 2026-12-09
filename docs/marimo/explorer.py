@@ -279,7 +279,7 @@ def _(AS_SCRIPT, mo, np, pyevtgen, start):
             useEvtGenRandom=True,
         )
         evtgen = pyevtgen.EvtGen(
-            str(pyevtgen.DECAY_FILE),
+            [str(pyevtgen.DECAY_FILE)],
             str(pyevtgen.PARTICLE_TABLE),
             _engine,
             None,

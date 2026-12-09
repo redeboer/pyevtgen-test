@@ -11,19 +11,13 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from pyevtgen import (
-    EvtMTRandomEngine,
-    EvtParticleFactory,
-    EvtPDL,
-    EvtRandom,
-    EvtVector4R,
-)
+from pyevtgen import EvtParticleFactory, EvtPDL, EvtRandom, EvtVector4R
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from pyevtgen import EvtGen, EvtParticle
+    from pyevtgen import EvtGen, EvtMTRandomEngine, EvtParticle
 
 requires_processes = pytest.mark.skipif(
     sys.platform == "emscripten", reason="Pyodide cannot start processes"
@@ -74,19 +68,24 @@ def test_four_momentum_conservation(evtgen: EvtGen):
 
 def test_reproducible_with_seed(evtgen: EvtGen, random_engine: EvtMTRandomEngine):
     def final_state_names(seed: int) -> list[list[str]]:
-        # EvtGen 2 engines are seeded when they are created
-        EvtRandom.setRandomEngine(EvtMTRandomEngine(seed))
+        random_engine.setSeed(seed)
+        assert random_engine.lastSeed() == seed
         names = []
         for _ in range(20):
             root = decay(evtgen, "B0")
             names.append([p.getName() for p in final_state(root)])
         return names
 
-    try:
-        assert final_state_names(7) == final_state_names(7)
-        assert final_state_names(7) != final_state_names(8)
-    finally:
-        EvtRandom.setRandomEngine(random_engine)
+    assert final_state_names(7) == final_state_names(7)
+    assert final_state_names(7) != final_state_names(8)
+
+
+def test_seed_through_evt_random(random_engine: EvtMTRandomEngine):
+    EvtRandom.setSeed(11)
+    assert EvtRandom.lastSeed() == random_engine.lastSeed() == 11
+    first = [EvtRandom.Flat() for _ in range(3)]
+    EvtRandom.setSeed(11)
+    assert [EvtRandom.Flat() for _ in range(3)] == first
 
 
 def run_in_subprocess(code: str) -> str:
@@ -103,8 +102,9 @@ SETUP_EVTGEN = """
     from pyevtgen import *
     engine = EvtMTRandomEngine(1)
     gen_list = EvtExternalGenList(False, str(PYTHIA8_XML_DIR), "gamma", True)
+    fsr = gen_list.getVinciaQEDModel() if {fsr} else None
     evtgen = EvtGen(
-        str(DECAY_FILE), str(PARTICLE_TABLE), engine, None,
+        [str(DECAY_FILE)], str(PARTICLE_TABLE), engine, fsr,
         gen_list.getListOfModels(), 1,
     )
     evtgen.readUDecay({decay_file!r})
@@ -119,7 +119,7 @@ def jpsi_to_mumu(tmp_path: Path) -> Path:
     path.write_text(
         dedent("""
         Decay J/psi
-        1.0 mu+ mu- VLL;
+        1.0 mu+ mu- FSR VLL;
         Enddecay
         End
         """)
@@ -128,18 +128,24 @@ def jpsi_to_mumu(tmp_path: Path) -> Path:
 
 
 @requires_processes
-def test_user_decay_file(jpsi_to_mumu: Path):
-    setup = dedent(SETUP_EVTGEN).format(decay_file=str(jpsi_to_mumu))
+@pytest.mark.parametrize("fsr", [False, True])
+def test_user_decay_file_and_fsr(jpsi_to_mumu: Path, fsr: bool):
+    setup = dedent(SETUP_EVTGEN).format(fsr=fsr, decay_file=str(jpsi_to_mumu))
     output = run_in_subprocess(
         setup
         + dedent("""
+        n_photons = 0
         for _ in range(1000):
             parent = EvtParticleFactory.particleFactory(jpsi, p4)
             parent.setDiagonalSpinDensity()
             evtgen.generateDecay(parent)
             names = [parent.getDaug(i).getName() for i in range(parent.getNDaug())]
-            assert names == ["mu+", "mu-"], names
-        print("ok")
+            assert names[:2] == ["mu+", "mu-"]
+            n_photons += names.count("gamma")
+        print(n_photons)
         """)
     )
-    assert output == "ok"
+    if fsr:
+        assert int(output) > 100
+    else:
+        assert int(output) == 0

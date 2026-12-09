@@ -166,7 +166,7 @@ def test_decay_table(evtgen: EvtGen):
 def test_only_one_evtgen(evtgen: EvtGen):
     assert evtgen is not None
     with pytest.raises(RuntimeError, match="only be initialized once"):
-        EvtGen(str(DECAY_FILE), str(PARTICLE_TABLE))
+        EvtGen([str(DECAY_FILE)], str(PARTICLE_TABLE))
 
 
 def test_phase_space_kine():
@@ -209,7 +209,7 @@ def test_polarized_decay(jpsi_to_mumu: Path):
         engine = EvtMTRandomEngine(1)
         gen_list = EvtExternalGenList(False, str(PYTHIA8_XML_DIR), "gamma", True)
         evtgen = EvtGen(
-            str(DECAY_FILE), str(PARTICLE_TABLE), engine, None,
+            [str(DECAY_FILE)], str(PARTICLE_TABLE), engine, None,
             gen_list.getListOfModels(), 1,
         )
         evtgen.readUDecay({str(jpsi_to_mumu)!r})

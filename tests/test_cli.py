@@ -36,6 +36,16 @@ def test_final_states():
     assert "EvtGen" not in result.stdout
 
 
+def test_final_state_radiation(tmp_path: Path):
+    outputs = {fsr: tmp_path / f"{fsr}.npz" for fsr in [False, True]}
+    for fsr, output in outputs.items():
+        args = ["generate", "J/psi", "-n", "300", "--seed", "1", "-o", output]
+        result = pyevtgen(*args, *(["--fsr"] if fsr else []))
+        assert result.returncode == 0, result.stderr
+    photons = {fsr: np.sum(np.load(output)["pdg"] == 22) for fsr, output in outputs.items()}
+    assert photons[True] > photons[False]
+
+
 def test_npz(tmp_path: Path):
     output = tmp_path / "decays.npz"
     result = pyevtgen("generate", "D0", "-n", "50", "-o", output, "--seed", "1")

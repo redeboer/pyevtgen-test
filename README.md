@@ -11,7 +11,7 @@
 
 Python bindings for [EvtGen](https://gitlab.cern.ch/evtgen/evtgen), the Monte Carlo generator for particle decays, in particular weak decays of heavy-flavor hadrons.
 
-The wheels are self-contained: EvtGen 2.2.3, HepMC 3.3.1 and Pythia 8.318 are compiled statically into the extension module, and the package ships EvtGen's default decay table (`DECAY.DEC`), its particle table (`evt.pdl`) and the Pythia8 data that the `PYTHIA` decay model needs. No ROOT installation or environment variables are required.
+The wheels are self-contained: EvtGen 3.0.0, HepMC 3.3.1 and Pythia 8.318 are compiled statically into the extension module, and the package ships EvtGen's default decay table (`DECAY.DEC`), its particle table (`evt.pdl`) and the Pythia8 data that the `PYTHIA` decay model needs. No ROOT installation or environment variables are required.
 
 > [!NOTE]
 > This is an unofficial package that is not maintained by the EvtGen authors.
@@ -34,7 +34,7 @@ from pyevtgen import *
 engine = EvtMTRandomEngine(42)
 gen_list = EvtExternalGenList(False, str(PYTHIA8_XML_DIR), "gamma", True)
 evtgen = EvtGen(
-    str(DECAY_FILE), str(PARTICLE_TABLE), engine, None, gen_list.getListOfModels(), 1
+    [str(DECAY_FILE)], str(PARTICLE_TABLE), engine, None, gen_list.getListOfModels(), 1
 )
 ```
 
@@ -68,6 +68,7 @@ With [pyhepmc](https://scikit-hep.org/pyhepmc) installed (`pip install pyevtgen[
 
 ```shell
 pyevtgen generate B0 -n 10000 --momentum 0 0 5 --seed 1 -o b0.hepmc3.gz
+pyevtgen generate J/psi -n 10000 --fsr -o jpsi.hepmc3.gz
 pyevtgen generate D+ -n 10000 --decay-file my.dec -o dplus.npz
 pyevtgen phase-space 3.097 0.135 0.14 0.14 -n 10000 -o phase-space.npz
 pyevtgen particle J/psi
@@ -75,7 +76,7 @@ pyevtgen particle J/psi
 
 The command is installed together with the package, and `pyevtgen --install-completion` adds tab completion to your shell. [uv](https://docs.astral.sh/uv) runs it without installing it first, for instance with `uvx --from 'pyevtgen[hepmc]' --index https://redeboer.github.io/pyevtgen-test/simple pyevtgen --help`.
 
-EvtGen 2 simulates final-state radiation with PHOTOS++, which is not included, so this package generates decays without final-state radiation. PHOTOS++, Tauola++ and Sherpa are not included.
+Final-state radiation can be simulated with Vincia's QED shower from Pythia8, by passing `gen_list.getVinciaQEDModel()` as the fourth argument of `EvtGen`. It applies to decay channels that carry the `FSR` (or legacy `PHOTOS`) flag in the decay file. PHOTOS++, Tauola++ and Sherpa are not included.
 
 ### Limitations
 
